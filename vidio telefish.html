@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<img src="tele.png" alt="png" width="90 px" height=" 90 px">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ريلز - فيديوهات</title>
+<style>">
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: #000;
+    font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+    overflow: hidden;
+  }
+
+  #app { position: relative; height: 100vh; width: 100%; max-width: 480px; margin: 0 auto; background: #000; }
+
+  /* ------- شريط الإضافة العلوي ------- */
+  #add-bar {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 14px 40px;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.6), transparent);
+  }
+  #add-bar span { color: #fff; font-size: 15px; font-weight: 600; }
+  #add-btn {
+    margin-right: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(255,255,255,0.15);
+    color: #fff;
+    border: none;
+    border-radius: 20px;
+    padding: 7px 14px;
+    font-size: 13px;
+    cursor: pointer;
+    backdrop-filter: blur(4px);
+  }
+  #add-btn svg { width: 15px; height: 15px; stroke: #fff; }
+
+  /* ------- الفيديوهات (سحب عمودي) ------- */
+  #feed {
+    height: 100%;
+    overflow-y: scroll;
+    scroll-snap-type: y mandatory;
+    scrollbar-width: none;
+  }
+  #feed::-webkit-scrollbar { display: none; }
+
+  .reel {
+    position: relative;
+    height: 100vh;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #111;
+  }
+  .reel video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .reel img.static-thumb {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .reel .gradient-bottom {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 40%;
+    background: linear-gradient(to top, rgba(0,0,0,0.65), transparent);
+    pointer-events: none;
+  }
+
+  .reel .caption-box {
+    position: absolute;
+    bottom: 26px;
+    right: 16px;
+    left: 80px;
+    color: #fff;
+    z-index: 5;
+  }
+  .reel .caption-box p { font-size: 14px; line-height: 1.5; }
+
+  .reel .mute-hint {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 54px; height: 54px;
+    border-radius: 50%;
+    background: rgba(0,0,0,0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 6;
+    opacity: 0;
+    transition: opacity .2s ease;
+    pointer-events: none;
+  }
+  .reel .mute-hint svg { width: 26px; height: 26px; stroke: #fff; }
+  .reel .mute-hint.show { opacity: 1; }
+
+  .reel .play-fallback {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 64px; height: 64px;
+    border-radius: 50%;
+    background: rgba(0,0,0,0.5);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 7;
+    cursor: pointer;
+  }
+  .reel .play-fallback.show { display: flex; }
+  .reel .play-fallback svg { width: 28px; height: 28px; fill: #fff; stroke: #fff; }
+
+  /* ------- الأدوات الجانبية (إعجاب) ------- */
+  .side-actions {
+    position: absolute;
+    bottom: 30px;
+    right: 14px;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+  .like-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+  .like-btn .circle {
+    width: 46px; height: 46px;
+    border-radius: 50%;
+    background: rgba(0,0,0,0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform .15s ease;
+  }
+  .like-btn.liked .circle { transform: scale(1.12); }
+  .like-btn svg {
+    width: 24px; height: 24px;
+    stroke: #fff;
+    fill: none;
+    stroke-width: 1.8;
+    transition: fill .15s ease, stroke .15s ease;
+  }
+  .like-btn.liked svg { fill: #ff3b5c; stroke: #ff3b5c; }
+  .like-btn span.count { color: #fff; font-size: 12px; font-weight: 500; }
+
+  /* ------- مؤشر الشرائح ------- */
+  .empty-state {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: #8a8a93;
+    text-align: center;
+    padding: 0 30px;
+  }
+  .empty-state svg { width: 40px; height: 40px; stroke: #5f5e5a; }
+  .empty-state p { font-size: 14px; }
+
+  /* ------- نافذة إضافة فيديو/صورة ------- */
+  #upload-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    z-index: 100;
+  }
+  #upload-modal.open { display: flex; }
+  #upload-sheet {
+    width: 100%;
+    max-width: 480px;
+    background: #17171a;
+    border-radius: 18px 18px 0 0;
+    padding: 20px;
+    color: #fff;
+  }
+  #upload-sheet h2 { font-size: 16px; font-weight: 600; margin-bottom: 14px; }
+  .dropzone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 1.5px dashed #444441;
+    border-radius: 12px;
+    padding: 24px 12px;
+    cursor: pointer;
+    background: #1f1f23;
+  }
+  .dropzone svg { width: 24px; height: 24px; stroke: #888780; }
+  .dropzone span { font-size: 13px; color: #b4b2a9; }
+
+  .preview-thumb {
+    margin-top: 12px;
+    border-radius: 10px;
+    overflow: hidden;
+    max-height: 200px;
+    display: none;
+  }
+  .preview-thumb img, .preview-thumb video { width: 100%; max-height: 200px; object-fit: cover; display: block; }
+
+  #caption-input {
+    width: 100%;
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #444441;
+    background: #1f1f23;
+    color: #fff;
+    font-size: 14px;
+    font-family: inherit;
+    resize: none;
+  }
+  #caption-input:focus { outline: none; border-color: #ff3b5c; }
+
+  .modal-actions { display: flex; gap: 10px; margin-top: 14px; }
+  .modal-actions button {
+    flex: 1;
+    padding: 11px;
+    border-radius: 8px;
+    border: none;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #cancel-btn { background: #2a2a2e; color: #d3d1c7; }
+  #publish-btn { background: #ff3b5c; color: #fff; }
+
+  .error { display: none; font-size: 13px; color: #f7a3a3; margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <div id="add-bar">
+    <span>ريلز</span>
+    <button id="add-btn">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+      إضافة
+    </button>
+  </div>
+
+  <div id="feed">
+    <div class="empty-state" id="empty-state">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 10l5-3v10l-5-3M3 6h11a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z"/></svg>
+      <p>لا يوجد فيديوهات بعد.<br>اضغط "إضافة" لبدء أول ريلز.</p>
+    </div>
+  </div>
+</div>
+
+<!-- نافذة الإضافة -->
+<div id="upload-modal">
+  <div id="upload-sheet">
+    <h2>إضافة فيديو أو صورة</h2>
+
+    <label class="dropzone" id="dropzone">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 16V4M12 4l-4 4M12 4l4 4"/>
+        <path d="M3 16v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/>
+      </svg>
+      <span id="dz-text">اضغط لاختيار فيديو أو صورة</span>
+      <input id="file-input" type="file" accept="video/*,image/*" style="display:none">
+    </label>
+
+    <div class="preview-thumb" id="preview-thumb"></div>
+
+    <textarea id="caption-input" rows="2" placeholder="اكتب وصفاً..."></textarea>
+    <p class="error" id="form-error"></p>
+
+    <div class="modal-actions">
+      <button id="cancel-btn">إلغاء</button>
+      <button id="publish-btn">نشر</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const feed = document.getElementById('feed');
+const emptyState = document.getElementById('empty-state');
+const addBtn = document.getElementById('add-btn');
+const modal = document.getElementById('upload-modal');
+const cancelBtn = document.getElementById('cancel-btn');
+const dropzone = document.getElementById('dropzone');
+const dzText = document.getElementById('dz-text');
+const fileInput = document.getElementById('file-input');
+const previewThumb = document.getElementById('preview-thumb');
+const captionInput = document.getElementById('caption-input');
+const publishBtn = document.getElementById('publish-btn');
+const formError = document.getElementById('form-error');
+
+let chosenFile = null;
+let chosenType = null;
+
+function openModal() { modal.classList.add('open'); }
+function closeModal() {
+  modal.classList.remove('open');
+  chosenFile = null;
+  chosenType = null;
+  captionInput.value = '';
+  dzText.textContent = 'اضغط لاختيار فيديو أو صورة';
+  previewThumb.style.display = 'none';
+  previewThumb.innerHTML = '';
+  fileInput.value = '';
+  formError.style.display = 'none';
+}
+
+addBtn.addEventListener('click', openModal);
+cancelBtn.addEventListener('click', closeModal);
+
+dropzone.addEventListener('click', (e) => {
+  if (e.target !== fileInput) fileInput.click();
+});
+
+fileInput.addEventListener('change', () => {
+  const file = fileInput.files && fileInput.files[0];
+  if (!file) return;
+  chosenFile = file;
+  chosenType = file.type.startsWith('video') ? 'video' : 'image';
+  dzText.textContent = file.name;
+
+  const url = URL.createObjectURL(file);
+  previewThumb.innerHTML = '';
+  previewThumb.style.display = 'block';
+  if (chosenType === 'video') {
+    const v = document.createElement('video');
+    v.src = url; v.controls = true; v.muted = true;
+    previewThumb.appendChild(v);
+  } else {
+    const img = document.createElement('img');
+    img.src = url;
+    previewThumb.appendChild(img);
+  }
+});
+
+function heartSVG() {
+  return '<svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8Z"/></svg>';
+}
+function muteSVG(muted) {
+  return muted
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M16 8l6 8M22 8l-6 8"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18 6a8.5 8.5 0 0 1 0 12"/></svg>';
+}
+
+function createReel(file, type, caption) {
+  const url = URL.createObjectURL(file);
+
+  const reel = document.createElement('div');
+  reel.className = 'reel';
+
+  let mediaEl;
+  if (type === 'video') {
+    mediaEl = document.createElement('video');
+    mediaEl.src = url;
+    mediaEl.loop = true;
+    mediaEl.muted = true;
+    mediaEl.playsInline = true;
+    mediaEl.setAttribute('webkit-playsinline', 'true');
+    reel.appendChild(mediaEl);
+
+    const hint = document.createElement('div');
+    hint.className = 'mute-hint';
+    hint.innerHTML = muteSVG(true);
+    reel.appendChild(hint);
+
+    const playFallback = document.createElement('div');
+    playFallback.className = 'play-fallback';
+    playFallback.innerHTML = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7L8 5Z"/></svg>';
+    reel.appendChild(playFallback);
+
+    function tryPlay() {
+      mediaEl.play().then(() => {
+        playFallback.classList.remove('show');
+      }).catch(() => {
+        playFallback.classList.add('show');
+      });
+    }
+    reel._tryPlay = tryPlay;
+
+    mediaEl.addEventListener('waiting', () => {});
+    mediaEl.addEventListener('pause', () => {
+      if (reel._shouldBePlaying) playFallback.classList.add('show');
+    });
+    mediaEl.addEventListener('playing', () => {
+      playFallback.classList.remove('show');
+    });
+
+    reel.addEventListener('click', (e) => {
+      if (e.target.closest('.like-btn') || e.target.closest('.caption-box')) return;
+      if (mediaEl.paused) {
+        tryPlay();
+        return;
+      }
+      mediaEl.muted = !mediaEl.muted;
+      hint.innerHTML = muteSVG(mediaEl.muted);
+      hint.classList.add('show');
+      setTimeout(() => hint.classList.remove('show'), 500);
+    });
+  } else {
+    mediaEl = document.createElement('img');
+    mediaEl.src = url;
+    mediaEl.className = 'static-thumb';
+    reel.appendChild(mediaEl);
+  }
+
+  const gradient = document.createElement('div');
+  gradient.className = 'gradient-bottom';
+  reel.appendChild(gradient);
+
+  const captionBox = document.createElement('div');
+  captionBox.className = 'caption-box';
+  const p = document.createElement('p');
+  p.textContent = caption || 'بدون وصف';
+  captionBox.appendChild(p);
+  reel.appendChild(captionBox);
+
+  const sideActions = document.createElement('div');
+  sideActions.className = 'side-actions';
+
+  const likeBtn = document.createElement('button');
+  likeBtn.className = 'like-btn';
+  likeBtn.setAttribute('aria-label', 'إعجاب');
+  let liked = false;
+  let count = Math.floor(Math.random() * 90) + 5;
+
+  function renderLike() {
+    likeBtn.classList.toggle('liked', liked);
+    likeBtn.innerHTML = '<span class="circle">' + heartSVG() + '</span><span class="count">' + count + '</span>';
+  }
+  likeBtn.addEventListener('click', () => {
+    liked = !liked;
+    count += liked ? 1 : -1;
+    renderLike();
+  });
+  renderLike();
+
+  sideActions.appendChild(likeBtn);
+  reel.appendChild(sideActions);
+
+  reel._video = type === 'video' ? mediaEl : null;
+  return reel;
+}
+
+publishBtn.addEventListener('click', () => {
+  if (!chosenFile) {
+    formError.textContent = 'اختر فيديو أو صورة أولاً';
+    formError.style.display = 'block';
+    return;
+  }
+  const reel = createReel(chosenFile, chosenType, captionInput.value.trim());
+  feed.appendChild(reel);
+  emptyState.style.display = 'none';
+  observeReel(reel);
+  reel._shouldBePlaying = true;
+  closeModal();
+
+  requestAnimationFrame(() => {
+    reel.scrollIntoView({ behavior: 'smooth' });
+    if (reel._tryPlay) reel._tryPlay();
+  });
+});
+
+/* تشغيل تلقائي للفيديو الظاهر فقط، وإيقاف الباقي */
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach((entry) => {
+    const reel = entry.target;
+    const video = reel._video;
+    if (!video) return;
+    if (entry.isIntersecting && entry.intersectionRatio > 0.6) {
+      reel._shouldBePlaying = true;
+      if (reel._tryPlay) reel._tryPlay();
+      else video.play().catch(() => {});
+    } else {
+      reel._shouldBePlaying = false;
+      video.pause();
+    }
+  });
+}, { threshold: [0, 0.6, 1] });
+
+function observeReel(reel) {
+  observer.observe(reel);
+}
+</script>
+
+</body>
+</html>
